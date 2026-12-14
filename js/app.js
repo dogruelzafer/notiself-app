@@ -3,7 +3,7 @@
   'use strict';
   var E = document.getElementById('ekran');
   var S = { urunler: [], ayar: {}, sablonlar: [], teknik: null };
-  var SURUM_ON = '0.3';
+  var SURUM_ON = '0.4';
 
   // ---------------- yardımcılar ----------------
   function h(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -402,6 +402,11 @@
     s += '<div class="kart"><h2>Eylem planı</h2>' + (k.eylemler.length ? k.eylemler.slice().reverse().map(eylemSatiri).join('') : '<div class="bos">Eylem yok.</div>') + '</div>';
     s += '<div class="kart"><h2>Ödemeler</h2>' + (k.odemeler.length ? k.odemeler.map(odemeSatiri).join('') : '<div class="bos">Ödeme planı yok.</div>') + '</div>';
     if (k.olcumler.length) s += '<div class="kart"><h2>Ölçümler</h2><table class="liste"><tr><th>Tarih</th><th>Araç</th><th>Aşama</th><th>Alan</th><th>Puan</th></tr>' + k.olcumler.map(function (o) {
+    if (k.belgeler && k.belgeler.length) s += '<div class="kart"><h2>Belgeler</h2>' + k.belgeler.slice().sort(function (a, b) { return a.tarih < b.tarih ? 1 : -1; }).map(function (b) {
+      var alt = [b.tur, b.tarih ? tarih(b.tarih) : ''].filter(Boolean).join(', ');
+      return b.drive_dosya_id ? '<a class="satir bag" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(b.drive_dosya_id) + '/view"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + '</span></div><span class="kucuk">Drive\'da aç</span></a>'
+        : '<div class="satir"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + ', ' + h(b.dosya_adi) + '</span></div></div>';
+    }).join('') + '</div>';
       return '<tr><td>' + h(tarih(o.tarih)) + '</td><td>' + h(o.arac) + '</td><td>' + h(o.asama) + '</td><td>' + h(o.alan) + '</td><td>' + h(o.puan) + '</td></tr>';
     }).join('') + '</table></div>';
     E.innerHTML = s;
