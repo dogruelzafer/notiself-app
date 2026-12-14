@@ -8,7 +8,39 @@
 
   var OKUMA = { oku: 1, bugun: 1, danisanKarti: 1, fiyatOnizle: 1, teknikVerisi: 1, saglikOku: 1, baslangic: 1, kodIste: 1, kodDogrula: 1, mesajHazirla: 1 };
   var bellek = {}, sonAlim = {}, sure = {}, tazeBekle = false;
+  // Son dokunulan düğme: istek sürerken "bekliyor" görünür ve ikinci kez basılamaz
+  var sonDugme = null, sonDugmeZaman = 0, bekleyen = 0;
+  document.addEventListener('click', function (e) {
+    var b = e.target.closest && e.target.closest('button, .dugme');
+    if (b) { sonDugme = b; sonDugmeZaman = Date.now(); }
+  }, true);
+  document.addEventListener('submit', function (e) {
+    var b = e.target.querySelector('button[type=submit], button:not([type])');
+    if (b) { sonDugme = b; sonDugmeZaman = Date.now(); }
+  }, true);
+  function ilerleme(art) {
+    bekleyen = Math.max(0, bekleyen + art);
+    document.documentElement.classList.toggle('ag-bekliyor', bekleyen > 0);
+  }
   async function cagir(islem, veri) {
+    var dugme = sonDugme && Date.now() - sonDugmeZaman < 1500 && document.contains(sonDugme) ? sonDugme : null; sonDugme = null;
+    if (dugme) { dugme.classList.add('mesgul'); dugme.setAttribute('aria-busy', 'true'); if (dugme.tagName === 'BUTTON') dugme.disabled = true; }
+    ilerleme(1);
+    try { return await cagirAsil(islem, veri); }
+    finally {
+      ilerleme(-1);
+      if (dugme) { dugme.classList.remove('mesgul'); dugme.removeAttribute('aria-busy'); if (dugme.tagName === 'BUTTON') dugme.disabled = false; }
+    }
+  }
+  // Google uygulamayı uykudan uyandırır; ilk gerçek istek beklemesin
+  var sonUyandirma = 0;
+  function uyandir() {
+    var url = apiUrl();
+    if (!url || Date.now() - sonUyandirma < 240000) return;
+    sonUyandirma = Date.now();
+    fetch(url + (url.indexOf('?') < 0 ? '?' : '&') + 'u=' + sonUyandirma, { method: 'GET' }).catch(function () {});
+  }
+  async function cagirAsil(islem, veri) {
     var url = apiUrl();
     if (!url) throw new Error('API adresi tanımlı değil (Ayarlar).');
     var yanit;
@@ -66,6 +98,7 @@
     onYukle: onYukle,
     bellegiTemizle: bellegiTemizle,
     temizUrl: temizUrl,
+    uyandir: uyandir,
     apiUrl: apiUrl,
     token: token,
     tokenKaydet: function (t) { localStorage.setItem(ANAHTAR, t); },
