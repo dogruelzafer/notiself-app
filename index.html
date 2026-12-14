@@ -15,12 +15,15 @@
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
+  <div class="ag-cubuk" aria-hidden="true"></div>
   <header class="ust">
+    <button id="geri" class="geri" hidden aria-label="Geri"><svg viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></svg></button>
     <a href="#/bugun" class="logo"><span class="noti">NOTI</span><span class="self">SELF</span></a>
     <span class="slogan">Fark Et. Yönet. Dönüştür.</span>
     <span id="baglanti" class="baglanti" title="Bağlantı durumu"></span>
   </header>
   <main id="ekran" aria-live="polite"></main>
+  <a id="fab" class="fab" href="#/danisan-form" hidden aria-label="Yeni danışan"><span aria-hidden="true">＋</span><b>Yeni danışan</b></a>
   <nav class="alt" id="menu" hidden>
     <a href="#/bugun" data-r="bugun"><span class="ik"><svg viewBox="0 0 24 24"><path d="M4 19c3-7 6-11 8-11s5 4 8 11"/><circle cx="12" cy="5" r="1.6"/></svg></span>Bugün</a>
     <a href="#/danisanlar" data-r="danisanlar"><span class="ik"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.4 3-5.2 5.5-5.2s4.7 1.8 5.5 5.2"/><path d="M15.5 5.3a3 3 0 0 1 0 5.6M17.5 14.2c1.6.7 2.6 2.3 3 4.8"/></svg></span>Danışanlar</a>
