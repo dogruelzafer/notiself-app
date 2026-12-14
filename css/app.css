@@ -171,3 +171,56 @@ h1.gun .gun-adi { font-weight: 300; }
   .ilk-adim li:nth-last-child(2):nth-child(odd) { border-bottom: 0; }
   .bildirim { bottom: 2rem; }
 }
+
+/* ===== 0.5 · Kullanım kolaylığı ===== */
+/* Ağ beklerken üstte ince altın çizgi */
+.ag-cubuk { position: fixed; top: 0; left: 0; right: 0; height: 3px; z-index: 60; pointer-events: none; opacity: 0; transition: opacity .2s; background: linear-gradient(90deg, transparent 0, var(--altin) 30%, var(--altin) 70%, transparent 100%); background-size: 40% 100%; background-repeat: no-repeat; }
+.ag-bekliyor .ag-cubuk { opacity: 1; animation: ag-kay 1.1s linear infinite; }
+@keyframes ag-kay { from { background-position: -40% 0; } to { background-position: 140% 0; } }
+/* Basılan düğme beklerken */
+.mesgul { position: relative; color: transparent !important; pointer-events: none; }
+.mesgul::after { content: ''; position: absolute; inset: 0; margin: auto; width: 1.05rem; height: 1.05rem; border-radius: 50%; border: 2px solid rgba(255,255,255,.45); border-top-color: #fff; animation: don .7s linear infinite; }
+.ikincil.mesgul::after, .kucuk-d.mesgul::after, .ec.mesgul::after { border-color: rgba(0,36,97,.25); border-top-color: var(--lacivert); }
+@keyframes don { to { transform: rotate(360deg); } }
+button:disabled { opacity: .85; }
+/* Geri düğmesi */
+.geri { background: none; border: 0; min-height: 0; padding: .3rem .4rem .3rem 0; margin-right: .2rem; color: #fff; display: inline-flex; align-items: center; }
+.geri svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.geri[hidden] { display: none; }
+/* Yeni danışan kısayolu */
+.fab { position: fixed; right: 1rem; bottom: calc(76px + env(safe-area-inset-bottom, 0px)); z-index: 30; display: inline-flex; align-items: center; gap: .45rem; padding: .8rem 1.1rem; border-radius: 999px; background: var(--lacivert); color: #fff; text-decoration: none; font-weight: 500; box-shadow: 0 6px 18px rgba(0, 36, 97, .28); }
+.fab span { font-size: 1.25rem; line-height: 1; color: var(--altin); }
+.fab b { font-weight: 500; }
+.fab[hidden] { display: none; }
+main { padding-bottom: 150px; }
+/* Danışan kartı: ana işlemler */
+.eylem-cubugu { display: grid; grid-template-columns: repeat(auto-fit, minmax(64px, 1fr)); gap: .45rem; margin: 0 0 1rem; }
+.ec { display: flex; flex-direction: column; align-items: center; gap: .2rem; padding: .6rem .2rem .55rem; border-radius: 12px; border: 1px solid var(--cizgi); background: #fff; color: var(--lacivert); font-size: .8rem; font-weight: 500; text-decoration: none; min-height: 0; }
+.ec span { font-size: 1.2rem; line-height: 1.1; }
+.wa-ec span { color: #1F8A4C; }
+.ec:active { background: #F1F4FA; }
+/* Kaydet düğmeleri ekranın altında sabit */
+.yapiskan, main form > .dugmeler:last-child { position: sticky; bottom: calc(68px + env(safe-area-inset-bottom, 0px)); z-index: 5; background: linear-gradient(to top, var(--zemin) 70%, rgba(238,242,248,0)); padding: .8rem 0 .5rem; margin-bottom: 0; }
+main form.kart > .dugmeler:last-child { background: linear-gradient(to top, #fff 70%, rgba(255,255,255,0)); }
+/* Ödeme satırları */
+.odeme-satir { padding: .75rem 0; border-bottom: 1px solid var(--cizgi); }
+.odeme-satir:last-child { border-bottom: 0; }
+.od-ust { display: flex; justify-content: space-between; align-items: baseline; gap: .6rem; }
+.od-ust b { font-weight: 500; }
+.od-ust .para { font-family: Montserrat, sans-serif; font-weight: 700; color: var(--lacivert); white-space: nowrap; }
+.od-alt { display: flex; justify-content: space-between; align-items: center; gap: .5rem; margin-top: .15rem; }
+.od-dugme { display: flex; justify-content: flex-end; gap: .4rem; margin-top: .5rem; flex-wrap: wrap; }
+/* Teknik listesi: tek kart, satırlar */
+.teknik-liste { padding: .2rem 1rem; }
+details.teknik { border-bottom: 1px solid var(--cizgi); padding: .2rem 0; }
+details.teknik:last-child { border-bottom: 0; }
+details.teknik > summary { padding: .6rem 0; cursor: pointer; }
+details.teknik[open] > summary { color: var(--lacivert); font-weight: 700; }
+/* Alt menüde daha büyük dokunma alanı */
+.alt a { padding-top: .55rem; padding-bottom: .55rem; }
+@media (min-width: 1000px) {
+  .fab { bottom: 2rem; right: 2rem; }
+  .yapiskan, main form > .dugmeler:last-child { bottom: 0; }
+  .geri { color: #fff; }
+}
+.bildirim.goster { pointer-events: auto; cursor: pointer; }
