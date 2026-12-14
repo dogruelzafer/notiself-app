@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#002461">
+  <meta name="robots" content="noindex, nofollow">
+  <title>NOTISELF Koç Kokpiti</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="ust">
+    <a href="#/bugun" class="logo"><span class="noti">NOTI</span><span class="self">SELF</span></a>
+    <span class="slogan">Fark Et. Yönet. Dönüştür.</span>
+    <span id="baglanti" class="baglanti" title="Bağlantı durumu"></span>
+  </header>
+  <main id="ekran" aria-live="polite"></main>
+  <nav class="alt" id="menu" hidden>
+    <a href="#/bugun" data-r="bugun"><span>◉</span>Bugün</a>
+    <a href="#/danisanlar" data-r="danisanlar"><span>☰</span>Danışanlar</a>
+    <a href="#/odemeler" data-r="odemeler"><span>₺</span>Ödemeler</a>
+    <a href="#/teknikler" data-r="teknikler"><span>✦</span>Teknikler</a>
+    <a href="#/ayarlar" data-r="ayarlar"><span>⚙</span>Ayarlar</a>
+  </nav>
+  <div id="bildirim" class="bildirim" role="status"></div>
+  <script src="config.js"></script>
+  <script src="js/karar.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
