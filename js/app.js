@@ -3,7 +3,7 @@
   'use strict';
   var E = document.getElementById('ekran');
   var S = { urunler: [], ayar: {}, sablonlar: [], teknik: null };
-  var SURUM_ON = '0.1';
+  var SURUM_ON = '0.2';
 
   // ---------------- yardımcılar ----------------
   function h(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -19,7 +19,8 @@
   }
   function bugun() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function bildir(m) { var b = document.getElementById('bildirim'); b.textContent = m; b.classList.add('goster'); clearTimeout(bildir.t); bildir.t = setTimeout(function () { b.classList.remove('goster'); }, 3200); }
-  function yukleniyor(m) { E.innerHTML = '<div class="yukleniyor">' + h(m || 'Yükleniyor…') + '</div>'; }
+  var sessizCizim = false;
+  function yukleniyor(m) { if (sessizCizim) return; E.innerHTML = '<div class="yukleniyor">' + h(m || 'Yükleniyor…') + '</div>'; }
   function hata(e) { console.error(e); bildir(e.message || String(e)); }
   function el(sec) { return E.querySelector(sec); }
   function hepsi(sec) { return Array.prototype.slice.call(E.querySelectorAll(sec)); }
@@ -63,7 +64,19 @@
 
   // ---------------- yönlendirme ----------------
   var EKRANLAR = {};
-  function yonlendir() {
+  // Ekran açıldıktan sonra kullanıcı bir şeye dokunduysa arkadan gelen veriyle ekran yeniden çizilmez.
+  var kirli = false;
+  ['input', 'change', 'click'].forEach(function (t) { E.addEventListener(t, function () { kirli = true; }, true); });
+  function tazele() {
+    var hash = location.hash;
+    return function () { if (location.hash === hash && !kirli && !document.hidden) yonlendir(true); };
+  }
+  var OKU = {
+    danisanlar: { sayfalar: ['Danisanlar', 'Kurumlar', 'Programlar'] },
+    odemeler: { sayfalar: ['Odemeler', 'Programlar', 'Danisanlar', 'Kurumlar'] }
+  };
+  function yonlendir(sessiz) {
+    if (sessiz !== true) sessiz = false;
     var parca = (location.hash || '#/bugun').slice(2).split('?');
     var yol = parca[0].split('/');
     var sorgu = {}; (parca[1] || '').split('&').forEach(function (p) { if (p) { var kv = p.split('='); sorgu[kv[0]] = decodeURIComponent(kv[1] || ''); } });
@@ -74,11 +87,14 @@
       var r = a.getAttribute('data-r');
       a.classList.toggle('aktif', r === ad || (r === 'danisanlar' && /^(danisan|kurum|seans|program)/.test(ad)));
     });
-    window.scrollTo(0, 0);
+    var kaydirma = window.scrollY;
+    kirli = false;
+    sessizCizim = sessiz;
+    if (!sessiz) window.scrollTo(0, 0);
     var f = EKRANLAR[ad] || EKRANLAR.bugun;
-    Promise.resolve(f(yol[1], sorgu)).catch(hata);
+    Promise.resolve(f(yol[1], sorgu)).then(function () { if (sessiz) window.scrollTo(0, kaydirma); }).catch(hata).then(function () { sessizCizim = false; kirli = false; });
   }
-  window.addEventListener('hashchange', yonlendir);
+  window.addEventListener('hashchange', function () { yonlendir(false); });
   function baglanti() { document.getElementById('baglanti').classList.toggle('yok', !navigator.onLine); }
   window.addEventListener('online', baglanti); window.addEventListener('offline', baglanti);
 
@@ -94,7 +110,7 @@
     var eposta = '';
     el('#g1').onsubmit = async function (ev) {
       ev.preventDefault();
-      var u = el('#g-url'); if (u && u.value.trim()) localStorage.setItem('notiself_api', u.value.trim());
+      var u = el('#g-url'); if (u && u.value.trim()) localStorage.setItem('notiself_api', Api.temizUrl(u.value));
       eposta = formVeri(ev.target).eposta; localStorage.setItem('notiself_eposta', eposta);
       var b = ev.target.querySelector('button'); b.disabled = true;
       try { var r = await Api.cagir('kodIste', { eposta: eposta }); bildir(r.mesaj || 'Kod gönderildi.'); el('#g1').hidden = true; el('#g2').hidden = false; el('#g2 input').focus(); }
@@ -119,7 +135,7 @@
   EKRANLAR.bugun = async function () {
     yukleniyor();
     await baslangicYukle(false);
-    var b = await Api.cagir('bugun');
+    var b = await Api.hizli('bugun', {}, tazele());
     var s = '<h1>Bugün · ' + h(tarih(b.bugun)) + '</h1>' +
       '<div class="ozet"><div class="kart"><div class="sayi">' + b.seanslar.length + '</div><div class="kucuk">seans (bugün-yarın)</div></div>' +
       '<div class="kart"><div class="sayi">' + b.kuyruk.length + '</div><div class="kucuk">mesaj bekliyor</div></div>' +
@@ -140,13 +156,14 @@
     }).join('') + '<div class="dugmeler"><a class="dugme ikincil" href="#/odemeler">Ödemeler</a></div>' : '<div class="bos">Önümüzdeki 7 günde vade yok.</div>') + '</div>';
     E.innerHTML = s;
     hepsi('[data-wa]').forEach(function (b) { b.onclick = async function () { await mesaj({ is_id: b.dataset.wa }); EKRANLAR.bugun(); }; });
+    Api.onYukle('oku', OKU.danisanlar); Api.onYukle('oku', OKU.odemeler);
     hepsi('[data-atla]').forEach(function (b) { b.onclick = async function () { try { await Api.cagir('kuyrukIsaretle', { is_id: b.dataset.atla, durum: 'Atlandı' }); EKRANLAR.bugun(); } catch (e) { hata(e); } }; });
   };
 
   // ---------------- Danışanlar ----------------
   EKRANLAR.danisanlar = async function (_, q) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Danisanlar', 'Kurumlar', 'Programlar'] });
+    var r = await Api.hizli('oku', OKU.danisanlar, tazele());
     var filtreDurum = q.durum || 'Aktif';
     function ciz() {
       var ara = (el('#ara') && el('#ara').value || '').toLocaleLowerCase('tr');
@@ -174,7 +191,7 @@
   // ---------------- Danışan formu ----------------
   EKRANLAR['danisan-form'] = async function (id, q) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Danisanlar', 'Veliler', 'Kurumlar'] });
+    var r = await Api.hizli('oku', { sayfalar: ['Danisanlar', 'Veliler', 'Kurumlar'] });
     var d = r.Danisanlar.filter(function (x) { return x.danisan_id === id; })[0] || { tur: q.kurum ? 'Kurum katılımcısı' : 'Bireysel', kurum_id: q.kurum || '', alti18: 'H', durum: 'Aday' };
     var v = r.Veliler.filter(function (x) { return x.veli_id === d.veli_id; })[0] || {};
     E.innerHTML = '<h1>' + (id ? 'Danışanı düzenle' : 'Yeni danışan') + '</h1><form class="kart" id="f">' +
@@ -208,7 +225,7 @@
   // ---------------- Kurum ----------------
   EKRANLAR['kurum-form'] = async function (id) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Kurumlar'] });
+    var r = await Api.hizli('oku', { sayfalar: ['Kurumlar'] });
     var k = r.Kurumlar.filter(function (x) { return x.kurum_id === id; })[0] || { tur: 'Şirket', kamu: 'H' };
     E.innerHTML = '<h1>' + (id ? 'Kurumu düzenle' : 'Yeni kurum') + '</h1><form class="kart" id="f">' +
       '<label>Kurum adı</label><input name="ad" required value="' + h(k.ad) + '">' +
@@ -226,7 +243,7 @@
 
   EKRANLAR.kurum = async function (id) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Kurumlar', 'Programlar', 'Danisanlar', 'Odemeler'] });
+    var r = await Api.hizli('oku', { sayfalar: ['Kurumlar', 'Programlar', 'Danisanlar', 'Odemeler'] }, tazele());
     var k = r.Kurumlar.filter(function (x) { return x.kurum_id === id; })[0];
     if (!k) { E.innerHTML = '<div class="kart">Kurum bulunamadı.</div>'; return; }
     var prog = r.Programlar.filter(function (p) { return p.kurum_id === id; });
@@ -263,7 +280,7 @@
   // ---------------- Danışan kartı ----------------
   EKRANLAR.danisan = async function (id) {
     yukleniyor();
-    var k = await Api.cagir('danisanKarti', { danisan_id: id });
+    var k = await Api.hizli('danisanKarti', { danisan_id: id }, tazele());
     var d = k.danisan;
     var aktifler = k.programlar.filter(function (p) { return p.durum === 'Aktif'; });
     var tel = k.veli && d.alti18 === 'E' ? k.veli.telefon : d.telefon;
@@ -340,7 +357,7 @@
   // ---------------- Yeni program / teklif ----------------
   EKRANLAR['program-yeni'] = async function (_, q) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Danisanlar', 'Kurumlar'] });
+    var r = await Api.hizli('oku', { sayfalar: ['Danisanlar', 'Kurumlar'] });
     var kurum = q.k ? r.Kurumlar.filter(function (x) { return x.kurum_id === q.k; })[0] : null;
     var d = q.d ? r.Danisanlar.filter(function (x) { return x.danisan_id === q.d; })[0] : null;
     var urunler = S.urunler.filter(function (u) { return kurum ? u.kurumsal === 'E' || u.kod === 'G1' : u.kurumsal !== 'E'; });
@@ -408,7 +425,7 @@
   EKRANLAR.seans = async function (id) {
     yukleniyor();
     await baslangicYukle(false);
-    var r = await Api.cagir('oku', { sayfalar: ['Seanslar', 'Programlar', 'SeansNotlari', 'Eylemler', 'ProgramUyeleri', 'Katilim', 'Danisanlar'] });
+    var r = await Api.hizli('oku', { sayfalar: ['Seanslar', 'Programlar', 'SeansNotlari', 'Eylemler', 'ProgramUyeleri', 'Katilim', 'Danisanlar'] }, tazele());
     var s = r.Seanslar.filter(function (x) { return x.seans_id === id; })[0];
     if (!s) { E.innerHTML = '<div class="kart">Seans bulunamadı.</div>'; return; }
     var p = r.Programlar.filter(function (x) { return x.program_id === s.program_id; })[0];
@@ -591,7 +608,7 @@
   // ---------------- Ödemeler ----------------
   EKRANLAR.odemeler = async function (_, q) {
     yukleniyor();
-    var r = await Api.cagir('oku', { sayfalar: ['Odemeler', 'Programlar', 'Danisanlar', 'Kurumlar'] });
+    var r = await Api.hizli('oku', OKU.odemeler, tazele());
     var prog = {}, ad = {};
     r.Programlar.forEach(function (p) { prog[p.program_id] = p; });
     r.Danisanlar.forEach(function (d) { ad[d.danisan_id] = d.ad_soyad; });

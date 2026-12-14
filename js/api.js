@@ -1,9 +1,13 @@
 /* Apps Script JSON API istemcisi */
 (function () {
   var ANAHTAR = 'notiself_oturum';
-  function apiUrl() { return localStorage.getItem('notiself_api') || window.NOTISELF_API || ''; }
+  // Birden çok Google hesabı açıkken kopyalanan adresteki /u/1/ parçasını temizler
+  function temizUrl(u) { return String(u || '').trim().replace(/\/macros\/u\/\d+\/s\//, '/macros/s/'); }
+  function apiUrl() { return temizUrl(localStorage.getItem('notiself_api') || window.NOTISELF_API || ''); }
   function token() { return localStorage.getItem(ANAHTAR) || ''; }
 
+  var OKUMA = { oku: 1, bugun: 1, danisanKarti: 1, fiyatOnizle: 1, teknikVerisi: 1, saglikOku: 1, baslangic: 1, kodIste: 1, kodDogrula: 1, mesajHazirla: 1 };
+  var bellek = {}, sonAlim = {}, sure = {}, tazeBekle = false;
   async function cagir(islem, veri) {
     var url = apiUrl();
     if (!url) throw new Error('API adresi tanımlı değil (Ayarlar).');
@@ -25,14 +29,46 @@
       throw new Error(j.mesaj);
     }
     if (!j.tamam) throw new Error(j.mesaj || 'İşlem tamamlanamadı.');
+    if (!OKUMA[islem]) { tazeBekle = true; sonAlim = {}; } // kayıttan sonra ilk ekran taze veriyle açılır
     return j.veri !== undefined ? j.veri : j;
   }
 
+  // ---- Hızlı okuma: önce cihazdaki son veri, arkadan tazesi ----
+  function anahtar(islem, veri) { return 'nob:' + islem + ':' + JSON.stringify(veri || {}); }
+  function yerel(k) { try { return JSON.parse(localStorage.getItem(k) || 'null'); } catch (e) { return null; } }
+  function tazeGetir(k, islem, veri) {
+    if (sure[k]) return sure[k];
+    sure[k] = cagir(islem, veri).then(function (v) {
+      bellek[k] = v; sonAlim[k] = Date.now();
+      try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* kota dolu: yalnız bellekte */ }
+      return v;
+    }).finally(function () { delete sure[k]; });
+    return sure[k];
+  }
+  // Önbellekte veri varsa hemen döner; arkadan gelen veri farklıysa yenilendi(v) çağrılır.
+  async function hizli(islem, veri, yenilendi) {
+    var k = anahtar(islem, veri);
+    var eski = bellek[k] || yerel(k);
+    if (!eski || tazeBekle) { tazeBekle = false; return tazeGetir(k, islem, veri); }
+    if (!sonAlim[k] || Date.now() - sonAlim[k] > 5000) {
+      tazeGetir(k, islem, veri).then(function (v) {
+        if (yenilendi && JSON.stringify(v) !== JSON.stringify(eski)) yenilendi(v);
+      }).catch(function () { /* çevrimdışı: eldeki veriyle devam */ });
+    }
+    return eski;
+  }
+  function onYukle(islem, veri) { var k = anahtar(islem, veri); if (!sonAlim[k]) tazeGetir(k, islem, veri).catch(function () {}); }
+  function bellegiTemizle() { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('nob:') === 0) localStorage.removeItem(k); }); bellek = {}; sonAlim = {}; }
+
   window.Api = {
     cagir: cagir,
+    hizli: hizli,
+    onYukle: onYukle,
+    bellegiTemizle: bellegiTemizle,
+    temizUrl: temizUrl,
     apiUrl: apiUrl,
     token: token,
     tokenKaydet: function (t) { localStorage.setItem(ANAHTAR, t); },
-    cikis: function () { localStorage.removeItem(ANAHTAR); }
+    cikis: function () { localStorage.removeItem(ANAHTAR); bellegiTemizle(); }
   };
 })();
