@@ -1,5 +1,5 @@
 /* NOTISELF Koç Kokpiti — çevrimdışı kabuk. API istekleri önbelleğe alınmaz. */
-var SURUM = 'kokpit-0.4';
+var SURUM = 'kokpit-0.5';
 var KABUK = ['./', 'index.html', 'css/app.css', 'config.js', 'js/karar.js', 'js/api.js', 'js/app.js', 'manifest.webmanifest', 'icons/icon-192.png', 'icons/icon-512.png'];
 self.addEventListener('install', function (e) { e.waitUntil(caches.open(SURUM).then(function (c) { return c.addAll(KABUK); })); self.skipWaiting(); });
 self.addEventListener('activate', function (e) {
