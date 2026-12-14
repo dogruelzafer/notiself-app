@@ -3,7 +3,7 @@
   'use strict';
   var E = document.getElementById('ekran');
   var S = { urunler: [], ayar: {}, sablonlar: [], teknik: null };
-  var SURUM_ON = '0.2';
+  var SURUM_ON = '0.3';
 
   // ---------------- yardımcılar ----------------
   function h(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -17,6 +17,20 @@
     var d = new Date(+m[1], +m[2] - 1, +m[3]);
     return GUNLER[d.getDay()] + ' ' + (+m[3]) + ' ' + AYLAR[+m[2] - 1] + (saatli && m[4] ? ' ' + m[4] + ':' + m[5] : '');
   }
+  var GUN_TAM = ['Pazar', 'Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma', 'Cumartesi'];
+  var AY_TAM = ['Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran', 'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık'];
+  function tarihNesne(s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? new Date(+m[1], +m[2] - 1, +m[3]) : null; }
+  function saat(s) { var m = String(s || '').match(/T(\d{2}:\d{2})/); return m ? m[1] : ''; }
+  function gunFark(a, b) { return Math.round((tarihNesne(b) - tarihNesne(a)) / 86400000); }
+  // Seans patikası: her bölüm bir seans; dolu = yapıldı, altın = sıradaki, boş = kalan
+  function patika(hak, kul, buyuk) {
+    hak = Math.max(0, Math.round(sayi(hak))); kul = Math.min(hak, Math.max(0, Math.round(sayi(kul))));
+    if (!hak) return '';
+    var n = Math.min(hak, 24), parca = '';
+    for (var i = 0; i < n; i++) parca += '<i class="' + (i < kul ? 'dolu' : (i === kul ? 'sira' : '')) + '"></i>';
+    return '<span class="patika' + (buyuk ? ' buyuk' : '') + '" role="img" aria-label="' + hak + ' seansın ' + kul + ' tanesi yapıldı">' + parca + '</span>';
+  }
+  function basHarf(ad) { return String(ad || '?').trim().split(/\s+/).slice(0, 2).map(function (x) { return x.charAt(0); }).join('').toLocaleUpperCase('tr'); }
   function bugun() { var d = new Date(); return d.getFullYear() + '-' + ('0' + (d.getMonth() + 1)).slice(-2) + '-' + ('0' + d.getDate()).slice(-2); }
   function bildir(m) { var b = document.getElementById('bildirim'); b.textContent = m; b.classList.add('goster'); clearTimeout(bildir.t); bildir.t = setTimeout(function () { b.classList.remove('goster'); }, 3200); }
   var sessizCizim = false;
@@ -72,7 +86,7 @@
     return function () { if (location.hash === hash && !kirli && !document.hidden) yonlendir(true); };
   }
   var OKU = {
-    danisanlar: { sayfalar: ['Danisanlar', 'Kurumlar', 'Programlar'] },
+    danisanlar: { sayfalar: ['Danisanlar', 'Kurumlar', 'Programlar', 'Seanslar'] },
     odemeler: { sayfalar: ['Odemeler', 'Programlar', 'Danisanlar', 'Kurumlar'] }
   };
   function yonlendir(sessiz) {
@@ -132,32 +146,99 @@
 
   // ---------------- Bugün ----------------
   var KUYRUK_ADI = { WA_SEANS: 'Seans hatırlatması', WA_ODEME: 'Ödeme hatırlatması', WA_GECERLILIK: 'Süre ve seans uyarısı', WA_TEKLIF: 'Kimya sonrası takip' };
+  // Kuyruk açıklamasındaki ISO tarihleri okunur hale getirir; tür adı açıklamada zaten geçiyorsa tekrarlamaz
+  function aciklamaYaz(q) {
+    var ad = KUYRUK_ADI[q.tur] || q.tur, a = String(q.aciklama || '');
+    a = a.replace(/(\d{4}-\d{2}-\d{2})(T\d{2}:\d{2})?/g, function (m) { return tarih(m, true); });
+    if (!a) return ad;
+    return a.toLocaleLowerCase('tr').indexOf(ad.toLocaleLowerCase('tr')) === 0 ? a : ad + ', ' + a;
+  }
   EKRANLAR.bugun = async function () {
     yukleniyor();
     await baslangicYukle(false);
     var b = await Api.hizli('bugun', {}, tazele());
-    var s = '<h1>Bugün · ' + h(tarih(b.bugun)) + '</h1>' +
-      '<div class="ozet"><div class="kart"><div class="sayi">' + b.seanslar.length + '</div><div class="kucuk">seans (bugün-yarın)</div></div>' +
-      '<div class="kart"><div class="sayi">' + b.kuyruk.length + '</div><div class="kucuk">mesaj bekliyor</div></div>' +
-      '<div class="kart"><div class="sayi">' + b.aktif_program + '</div><div class="kucuk">aktif program</div></div></div>';
-    s += '<div class="kart"><h2>Seanslar</h2>' + (b.seanslar.length ? b.seanslar.map(function (x) {
-      return '<div class="satir"><div class="ana"><b>' + h(x.danisan_ad || x.urun || 'Takım seansı') + '</b><span class="kucuk">' + h(tarih(x.tarih_saat, true)) + ' · ' + h(x.tur) + ' · ' + h(x.yontem) + '</span></div>' +
-        '<a class="dugme kucuk-d" href="#/seans/' + h(x.seans_id) + '">Aç</a></div>';
-    }).join('') : '<div class="bos">Bugün ve yarın planlı seans yok.</div>') + '</div>';
-    s += '<div class="kart"><h2>Gönderilecek mesajlar</h2>' + (b.kuyruk.length ? b.kuyruk.map(function (q) {
-      return '<div class="satir"><div class="ana"><b>' + h(q.danisan_ad) + '</b><span class="kucuk">' + h(KUYRUK_ADI[q.tur] || q.tur) + ' · ' + h(q.aciklama) + '</span></div>' +
+    var d0 = tarihNesne(b.bugun);
+    var simdi = new Date(); var simdiSaat = ('0' + simdi.getHours()).slice(-2) + ':' + ('0' + simdi.getMinutes()).slice(-2);
+    var bugunStr = bugun();
+
+    // Gün özeti cümlesi
+    var planli = (b.rota || []).filter(function (x) { return x.durum === 'Planlandı'; }).length;
+    var parcalar = [];
+    parcalar.push(planli ? planli + ' seansın var' : 'Bugün seans yok');
+    if (b.kuyruk.length) parcalar.push(b.kuyruk.length + ' mesaj gönderilmeyi bekliyor');
+    if (b.geciken_eylemler.length) parcalar.push(b.geciken_eylemler.length + ' eylemin süresi geçti');
+    var ozet = parcalar.join(', ') + '.';
+    if (b.ay && b.ay.geciken_odeme) ozet += ' ' + b.ay.geciken_odeme + ' ödeme gecikti.';
+
+    var s = '<section class="gun-bas"><h1 class="gun"><span class="gun-adi">' + GUN_TAM[d0.getDay()] + '</span> ' + d0.getDate() + ' ' + AY_TAM[d0.getMonth()] + '</h1>' +
+      '<p class="gun-ozet">' + h(ozet) + '</p></section>';
+
+    // İlk adımlar (kurulum tamamlanana kadar)
+    var k = b.kurulum || {};
+    var adimlar = [
+      { tamam: k.danisan > 0, baslik: 'İlk danışanını ekle', metin: 'Aday ya da aktif danışanlarını kaydet; program ve seanslar onlara bağlanır.', link: '#/danisan-form', dugme: 'Danışan ekle' },
+      { tamam: k.program > 0, baslik: 'Program ya da teklif aç', metin: 'Danışan kartında ürünü seç; indirim, taksit ve geçerlilik kendiliğinden hesaplanır.', link: '#/danisanlar', dugme: 'Danışanlara git' },
+      { tamam: !!k.takvim, baslik: 'Randevu takvimini bağla', metin: 'Google Takvim randevu sayfalarının başlığında "' + (k.anahtar_kimya || 'Kimya') + '" ya da "' + (k.anahtar_seans || 'Gelişim Seansı') + '" geçtiğinde randevular 15 dakikada bir buraya düşer. İlk randevu geldiğinde bu adım tamamlanır.' },
+      { tamam: !!k.form, baslik: 'Hazırlık formunu ekle', metin: 'Veri tablosundaki Ayarlar sayfasında HAZIRLIK_FORM_URL satırına form bağlantısını yapıştır; seanstan bir gün önce danışana e-postayla gider.' }
+    ];
+    var kalan = adimlar.filter(function (x) { return !x.tamam; }).length;
+    if (kalan && !localStorage.getItem('notiself_ilk_adim_gizle')) {
+      s += '<section class="kart ilk-adim"><div class="kart-bas"><h2>İlk adımlar</h2><button class="metin-d" id="ilk-gizle">Gizle</button></div><ol>' + adimlar.map(function (x) {
+        return '<li class="' + (x.tamam ? 'tamam' : '') + '"><div><b>' + h(x.baslik) + '</b><p class="kucuk">' + h(x.metin) + '</p>' +
+          (!x.tamam && x.link ? '<a class="dugme ikincil kucuk-d" href="' + x.link + '">' + h(x.dugme) + '</a>' : '') + '</div></li>';
+      }).join('') + '</ol></section>';
+    }
+
+    // Günün rotası
+    var siradakiBulundu = false;
+    var rota = (b.rota || []).map(function (x) {
+      var sa = saat(x.tarih_saat), sinif = '';
+      if (x.durum === 'Yapıldı' || x.durum === 'Bildirimsiz iptal – sayılır') sinif = 'gecti';
+      else if (sa < simdiSaat && x.durum === 'Planlandı') sinif = 'bekliyor';
+      else if (!siradakiBulundu) { sinif = 'sira'; siradakiBulundu = true; }
+      var alt = [x.tur, x.urun, x.yontem].filter(Boolean).join(', ');
+      return '<li class="' + sinif + '"><time>' + h(sa) + '</time><a href="#/seans/' + h(x.seans_id) + '"><b>' + h(x.danisan_ad || (x.urun ? x.urun + ' grubu' : 'Takım seansı')) + '</b>' +
+        '<span class="kucuk">' + h(alt) + (sinif === 'bekliyor' ? ' · durumu işaretle' : '') + (sinif === 'gecti' ? ' · ' + h(x.durum.toLocaleLowerCase('tr')) : '') + '</span></a></li>';
+    }).join('');
+    var rotaKart = '<section class="kart rota-kart"><h2>Günün rotası</h2>' + (rota ? '<ol class="rota">' + rota + '</ol>' :
+      '<p class="bos">Bugün planlı seans yok.' + (b.sonraki ? ' Sıradaki: <a href="#/seans/' + h(b.sonraki.seans_id) + '">' + h(tarih(b.sonraki.tarih_saat, true)) + ', ' + h(b.sonraki.danisan_ad || b.sonraki.urun) + '</a>' : '') + '</p>') + '</section>';
+
+    var mesajKart = '<section class="kart"><h2>Gönderilecek mesajlar</h2>' + (b.kuyruk.length ? b.kuyruk.map(function (q) {
+      return '<div class="satir"><div class="ana"><b>' + h(q.danisan_ad) + '</b><span class="kucuk">' + h(aciklamaYaz(q)) + '</span></div>' +
         '<button class="wa kucuk-d" data-wa="' + h(q.is_id) + '">WhatsApp</button><button class="ikincil kucuk-d" data-atla="' + h(q.is_id) + '">Atla</button></div>';
-    }).join('') : '<div class="bos">Bekleyen mesaj yok.</div>') + '</div>';
-    s += '<div class="kart"><h2>Gecikmiş eylemler</h2>' + (b.geciken_eylemler.length ? b.geciken_eylemler.map(function (e) {
-      return '<div class="satir"><div class="ana"><b>' + h(e.ne) + '</b><span class="kucuk">' + h(e.danisan_ad) + ' · ' + h(tarih(e.bitis_tarihi)) + '</span></div><a class="dugme ikincil kucuk-d" href="#/danisan/' + h(e.danisan_id) + '">Kart</a></div>';
-    }).join('') : '<div class="bos">Gecikmiş eylem yok.</div>') + '</div>';
-    s += '<div class="kart"><h2>Vadesi gelen ödemeler (7 gün)</h2>' + (b.odemeler.length ? b.odemeler.map(function (o) {
-      return '<div class="satir"><div class="ana"><b>' + h(o.danisan_ad) + ' · ' + h(o.taksit_no) + '. taksit</b><span class="kucuk">' + h(tarih(o.vade)) + ' · ' + h(o.program_ad) + '</span></div><span class="para">' + para(o.tahsil_edilecek) + '</span>' + durumEtiketi(o.durum) + '</div>';
-    }).join('') + '<div class="dugmeler"><a class="dugme ikincil" href="#/odemeler">Ödemeler</a></div>' : '<div class="bos">Önümüzdeki 7 günde vade yok.</div>') + '</div>';
+    }).join('') : '<p class="bos">Bekleyen mesaj yok. Hatırlatmalar seanstan ve vadeden önce burada hazır olur.</p>') + '</section>';
+
+    // Bu hafta
+    var haftaKart = '<section class="kart"><h2>Bu hafta</h2><div class="hafta">' + (b.hafta || []).map(function (g, i) {
+      var t = tarihNesne(g.gun), noktalar = '';
+      for (var j = 0; j < Math.min(g.sayi, 4); j++) noktalar += '<i></i>';
+      return '<div class="gunk' + (i === 0 ? ' bugun' : '') + (g.sayi ? '' : ' bos-gun') + '" title="' + g.sayi + ' seans"><span>' + GUNLER[t.getDay()] + '</span><b>' + t.getDate() + '</b><em>' + noktalar + (g.sayi > 4 ? '+' : '') + '</em></div>';
+    }).join('') + '</div></section>';
+
+    // Ay özeti
+    var ay = b.ay || {};
+    var ayKart = '<section class="kart"><h2>' + AY_TAM[d0.getMonth()] + ' özeti</h2><dl class="ozet-liste">' +
+      '<div><dt>Aktif danışan</dt><dd>' + (ay.aktif_danisan || 0) + '</dd></div>' +
+      '<div><dt>Aktif program</dt><dd>' + (b.aktif_program || 0) + '</dd></div>' +
+      '<div><dt>Bu ay yapılan seans</dt><dd>' + (ay.yapilan_seans || 0) + '</dd></div>' +
+      '<div><dt>Bu ay tahsilat</dt><dd class="para">' + para(ay.tahsil) + '</dd></div>' +
+      '<div><dt>Bekleyen tahsilat</dt><dd class="para">' + para(ay.bekleyen) + (ay.geciken_odeme ? ' <span class="etiket kirmizi">' + ay.geciken_odeme + ' gecikti</span>' : '') + '</dd></div></dl></section>';
+
+    var odemeKart = '<section class="kart"><h2>Vadesi gelen ödemeler</h2>' + (b.odemeler.length ? b.odemeler.map(function (o) {
+      var f = gunFark(bugunStr, o.vade), ne = f < 0 ? (-f) + ' gün geçti' : f === 0 ? 'bugün' : f + ' gün sonra';
+      return '<div class="satir"><div class="ana"><b>' + h(o.danisan_ad) + '</b><span class="kucuk">' + h(o.taksit_no) + '. taksit, ' + ne + '</span></div><span class="para">' + para(o.tahsil_edilecek) + '</span>' + durumEtiketi(o.durum) + '</div>';
+    }).join('') + '<div class="dugmeler"><a class="dugme ikincil kucuk-d" href="#/odemeler">Tüm ödemeler</a></div>' : '<p class="bos">Önümüzdeki 7 günde vade yok.</p>') + '</section>';
+
+    var eylemKart = b.geciken_eylemler.length ? '<section class="kart"><h2>Süresi geçen eylemler</h2>' + b.geciken_eylemler.map(function (e) {
+      return '<a class="satir bag" href="#/danisan/' + h(e.danisan_id) + '"><div class="ana"><b>' + h(e.ne) + '</b><span class="kucuk">' + h(e.danisan_ad) + ', ' + h(tarih(e.bitis_tarihi)) + '</span></div></a>';
+    }).join('') + '</section>' : '';
+
+    s += '<div class="izgara"><div>' + rotaKart + mesajKart + eylemKart + '</div><div>' + haftaKart + ayKart + odemeKart + '</div></div>';
     E.innerHTML = s;
+    var gz = el('#ilk-gizle'); if (gz) gz.onclick = function () { localStorage.setItem('notiself_ilk_adim_gizle', '1'); var x = el('.ilk-adim'); if (x) x.remove(); };
     hepsi('[data-wa]').forEach(function (b) { b.onclick = async function () { await mesaj({ is_id: b.dataset.wa }); EKRANLAR.bugun(); }; });
-    Api.onYukle('oku', OKU.danisanlar); Api.onYukle('oku', OKU.odemeler);
     hepsi('[data-atla]').forEach(function (b) { b.onclick = async function () { try { await Api.cagir('kuyrukIsaretle', { is_id: b.dataset.atla, durum: 'Atlandı' }); EKRANLAR.bugun(); } catch (e) { hata(e); } }; });
+    Api.onYukle('oku', OKU.danisanlar); Api.onYukle('oku', OKU.odemeler);
   };
 
   // ---------------- Danışanlar ----------------
@@ -170,10 +251,18 @@
       var liste = r.Danisanlar.filter(function (d) {
         return (filtreDurum === 'Tümü' || d.durum === filtreDurum) && (!ara || (d.ad_soyad + ' ' + d.eposta + ' ' + d.telefon).toLocaleLowerCase('tr').indexOf(ara) !== -1);
       }).sort(function (a, b) { return a.ad_soyad.localeCompare(b.ad_soyad, 'tr'); });
+      var bugunS = bugun();
       el('#liste').innerHTML = liste.length ? liste.map(function (d) {
         var p = r.Programlar.filter(function (x) { return x.danisan_id === d.danisan_id && x.durum === 'Aktif'; })[0];
-        return '<a class="satir" style="text-decoration:none;color:inherit" href="#/danisan/' + h(d.danisan_id) + '"><div class="ana"><b>' + h(d.ad_soyad) + '</b><span class="kucuk">' + h(d.tur) +
-          (p ? ' · ' + h(p.urun_kodu) + ' ' + (sayi(p.seans_hakki) - sayi(p.kullanilan)) + ' seans kaldı' : '') + (d.alti18 === 'E' ? ' · 18 yaş altı' : '') + '</span></div>' + durumEtiketi(d.durum) + '</a>';
+        var sonraki = (r.Seanslar || []).filter(function (x) { return x.danisan_id === d.danisan_id && x.durum === 'Planlandı' && String(x.tarih_saat).slice(0, 10) >= bugunS; })
+          .sort(function (a, b) { return a.tarih_saat < b.tarih_saat ? -1 : 1; })[0];
+        var alt = [];
+        if (p) alt.push(p.urun_kodu + ', ' + Math.max(0, sayi(p.seans_hakki) - sayi(p.kullanilan)) + ' seans kaldı');
+        else alt.push(d.tur);
+        if (sonraki) alt.push('sıradaki ' + tarih(sonraki.tarih_saat, true));
+        if (d.alti18 === 'E') alt.push('18 yaş altı');
+        return '<a class="satir bag kisi" href="#/danisan/' + h(d.danisan_id) + '"><span class="avatar">' + h(basHarf(d.ad_soyad)) + '</span><div class="ana"><b>' + h(d.ad_soyad) + '</b><span class="kucuk">' + h(alt.join(' · ')) + '</span>' +
+          (p ? patika(p.seans_hakki, p.kullanilan) : '') + '</div>' + durumEtiketi(d.durum) + '</a>';
       }).join('') : '<div class="bos">Kayıt yok.</div>';
     }
     E.innerHTML = '<h1>Danışanlar</h1><div class="kart"><input id="ara" placeholder="Ad, e-posta, telefon ara">' +
@@ -284,7 +373,14 @@
     var d = k.danisan;
     var aktifler = k.programlar.filter(function (p) { return p.durum === 'Aktif'; });
     var tel = k.veli && d.alti18 === 'E' ? k.veli.telefon : d.telefon;
-    var s = '<h1>' + h(d.ad_soyad) + '</h1><div class="kart">' + durumEtiketi(d.durum) + ' <span class="etiket">' + h(d.tur) + '</span>' + (d.segment ? ' <span class="etiket">Segment ' + h(d.segment) + '</span>' : '') +
+    var bugunS = bugun();
+    var ilerleme = aktifler.map(function (p) {
+      var kalanGun = p.gecerlilik_bitis ? gunFark(bugunS, p.gecerlilik_bitis) : null;
+      return '<div class="ilerleme"><div class="ilerleme-bas"><b>' + h(p.urun_kodu) + (p.ad ? ', ' + h(p.ad) : '') + '</b><span class="kucuk">' + h(p.kullanilan || 0) + ' / ' + h(p.seans_hakki) + ' seans</span></div>' +
+        patika(p.seans_hakki, p.kullanilan, true) +
+        (kalanGun !== null ? '<p class="kucuk' + (kalanGun <= 14 ? ' dikkat' : '') + '">Geçerlilik ' + h(tarih(p.gecerlilik_bitis)) + (kalanGun >= 0 ? ', ' + kalanGun + ' gün kaldı' : ', süresi geçti') + '</p>' : '') + '</div>';
+    }).join('');
+    var s = '<div class="kisi-bas"><span class="avatar buyuk">' + h(basHarf(d.ad_soyad)) + '</span><h1>' + h(d.ad_soyad) + '</h1></div>' + (ilerleme ? '<div class="kart">' + ilerleme + '</div>' : '') + '<div class="kart">' + durumEtiketi(d.durum) + ' <span class="etiket">' + h(d.tur) + '</span>' + (d.segment ? ' <span class="etiket">Segment ' + h(d.segment) + '</span>' : '') +
       (d.alti18 === 'E' ? ' <span class="etiket altin">18 yaş altı</span>' : '') +
       '<p class="kucuk">' + (d.meslek_rol ? h(d.meslek_rol) + '<br>' : '') + (d.telefon ? '<a href="tel:' + h(d.telefon) + '">' + h(d.telefon) + '</a> · ' : '') + (d.eposta ? '<a href="mailto:' + h(d.eposta) + '">' + h(d.eposta) + '</a>' : '') +
       (k.veli ? '<br>Veli: ' + h(k.veli.ad_soyad) + ' · <a href="tel:' + h(k.veli.telefon) + '">' + h(k.veli.telefon) + '</a>' : '') + (k.kurum ? '<br>Kurum: <a href="#/kurum/' + h(k.kurum.kurum_id) + '">' + h(k.kurum.ad) + '</a>' : '') + '</p>' +
