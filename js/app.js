@@ -1,9 +1,9 @@
-/* NOTISELF Koç Kokpiti — Aşama 7.1 */
+/* NOTISELF Koç Kokpiti ve danışan alanı — Aşama 7.2 */
 (function () {
   'use strict';
   var E = document.getElementById('ekran');
   var S = { urunler: [], ayar: {}, sablonlar: [], teknik: null };
-  var SURUM_ON = '0.5';
+  var SURUM_ON = '0.6';
 
   // ---------------- yardımcılar ----------------
   function h(s) { return String(s === undefined || s === null ? '' : s).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
@@ -89,6 +89,15 @@
     danisanlar: { sayfalar: ['Danisanlar', 'Kurumlar', 'Programlar', 'Seanslar'] },
     odemeler: { sayfalar: ['Odemeler', 'Programlar', 'Danisanlar', 'Kurumlar'] }
   };
+  var KOC_MENU = null;
+  function rol() { return localStorage.getItem('notiself_rol') || 'Koç'; }
+  function portalMi() { return rol() === 'Danışan' || rol() === 'Veli'; }
+  function menuKur() {
+    var m = document.getElementById('menu');
+    if (KOC_MENU === null) KOC_MENU = m.innerHTML;
+    var hedef = portalMi() ? (window.Portal ? window.Portal.menu(rol()) : '') : KOC_MENU;
+    if (m.getAttribute('data-rol') !== rol()) { m.innerHTML = hedef; m.setAttribute('data-rol', rol()); }
+  }
   function yonlendir(sessiz) {
     if (sessiz !== true) sessiz = false;
     var parca = (location.hash || '#/bugun').slice(2).split('?');
@@ -96,15 +105,19 @@
     var sorgu = {}; (parca[1] || '').split('&').forEach(function (p) { if (p) { var kv = p.split('='); sorgu[kv[0]] = decodeURIComponent(kv[1] || ''); } });
     var ad = yol[0] || 'bugun';
     if (!Api.token() && ad !== 'giris') { location.hash = '#/giris'; return; }
+    var portalEkrani = ad === 'p' || ad.indexOf('p-') === 0;
+    if (Api.token() && portalMi() && !portalEkrani && ad !== 'giris') { location.hash = '#/p'; return; }
+    if (Api.token() && !portalMi() && portalEkrani) { location.hash = '#/bugun'; return; }
+    menuKur();
     document.getElementById('menu').hidden = ad === 'giris';
-    var detay = /^(danisan|kurum|seans|program-yeni|danisan-form|kurum-form)$/.test(ad);
+    var detay = /^(danisan|kurum|seans|program-yeni|danisan-form|kurum-form|p-form|p-onay)$/.test(ad);
     var geri = document.getElementById('geri');
-    if (geri) { geri.hidden = !detay; geri.onclick = function () { if (history.length > 1) history.back(); else location.hash = ad === 'seans' ? '#/bugun' : '#/danisanlar'; }; }
+    if (geri) { geri.hidden = !detay; geri.onclick = function () { if (history.length > 1) history.back(); else location.hash = ad === 'seans' ? '#/bugun' : ad === 'p-form' ? '#/p-formlar' : ad === 'p-onay' ? '#/p-belgeler' : '#/danisanlar'; }; }
     var fab = document.getElementById('fab');
     if (fab) fab.hidden = !(ad === 'danisanlar' || ad === 'bugun');
     Array.prototype.forEach.call(document.querySelectorAll('.alt a'), function (a) {
       var r = a.getAttribute('data-r');
-      a.classList.toggle('aktif', r === ad || (r === 'danisanlar' && /^(danisan|kurum|seans|program)/.test(ad)));
+      a.classList.toggle('aktif', r === ad || (r === 'danisanlar' && /^(danisan|kurum|seans|program)/.test(ad)) || (r === 'p-formlar' && ad === 'p-form') || (r === 'p-belgeler' && ad === 'p-onay'));
     });
     var kaydirma = window.scrollY;
     kirli = false;
@@ -120,7 +133,7 @@
   // ---------------- Giriş ----------------
   EKRANLAR.giris = function () {
     var url = Api.apiUrl();
-    E.innerHTML = '<div class="giris kart altin"><h1>Koç Kokpiti</h1><p class="kucuk">E-posta adresine 6 haneli giriş kodu gönderilir.</p>' +
+    E.innerHTML = '<div class="giris kart altin"><h1>Giriş</h1><p class="kucuk">E-posta adresini yaz; 6 haneli giriş kodu e-postana gelir. Şifre yok.</p>' +
       (url ? '' : '<label>Uygulama adresi (Apps Script /exec)</label><input id="g-url" placeholder="https://script.google.com/macros/s/…/exec">') +
       '<form id="g1"><label>E-posta</label><input name="eposta" type="email" autocomplete="email" required value="' + h(localStorage.getItem('notiself_eposta') || '') + '">' +
       '<div class="dugmeler"><button type="submit">Kod gönder</button></div></form>' +
@@ -139,8 +152,9 @@
       ev.preventDefault();
       try {
         var r = await Api.cagir('kodDogrula', { eposta: eposta, kod: formVeri(ev.target).kod, cihaz: navigator.userAgent.slice(0, 80) });
-        if (r.rol !== 'Koç') { bildir('Danışan portalı Aşama 7.2 ile açılacak.'); return; }
         Api.tokenKaydet(r.token);
+        localStorage.setItem('notiself_rol', r.rol);
+        if (r.rol !== 'Koç') { location.hash = '#/p'; return; }
         yukleniyor('Teknik kütüphanesi yükleniyor…');
         await baslangicYukle(true);
         location.hash = '#/bugun';
@@ -238,7 +252,10 @@
       return '<a class="satir bag" href="#/danisan/' + h(e.danisan_id) + '"><div class="ana"><b>' + h(e.ne) + '</b><span class="kucuk">' + h(e.danisan_ad) + ', ' + h(tarih(e.bitis_tarihi)) + '</span></div></a>';
     }).join('') + '</section>' : '';
 
-    s += '<div class="izgara"><div>' + rotaKart + mesajKart + eylemKart + '</div><div>' + haftaKart + ayKart + odemeKart + '</div></div>';
+    var yanitKart = (b.yeni_yanitlar && b.yeni_yanitlar.length) ? '<section class="kart"><h2>Yeni form yanıtları</h2>' + b.yeni_yanitlar.map(function (y) {
+      return '<a class="satir bag" href="#/danisan/' + h(y.danisan_id) + '"><div class="ana"><b>' + h(y.danisan_ad) + '</b><span class="kucuk">' + h(y.baslik) + (y.gonderim ? ', ' + h(tarih(y.gonderim, true)) : '') + '</span></div><span class="etiket altin">yeni</span></a>';
+    }).join('') + '</section>' : '';
+    s += '<div class="izgara"><div>' + rotaKart + yanitKart + mesajKart + eylemKart + '</div><div>' + haftaKart + ayKart + odemeKart + '</div></div>';
     E.innerHTML = s;
     var gz = el('#ilk-gizle'); if (gz) gz.onclick = function () { localStorage.setItem('notiself_ilk_adim_gizle', '1'); var x = el('.ilk-adim'); if (x) x.remove(); };
     hepsi('[data-wa]').forEach(function (b) { b.onclick = async function () { await mesaj({ is_id: b.dataset.wa }); EKRANLAR.bugun(); }; });
@@ -352,6 +369,63 @@
     programDugmeleri();
   };
 
+  var BELGE_AD = { AYDINLATMA: 'Aydınlatma Metni', ACIK_RIZA_OZEL: 'Özel nitelikli veri açık rızası', ACIK_RIZA_DIGER: 'Açık rıza formu', SOZLESME: 'Hizmet sözleşmesi' };
+  var MADDE_AD = { okudum: 'okudu', ozel_nitelikli: 'özel nitelikli veri', ticari_ileti: 'ticari ileti', yurt_disi: 'yurt dışı aktarım', gorsel_isitsel: 'görsel ve işitsel kayıt', kabul: 'kabul' };
+  function portalKarti(k, d, id) {
+    var P = k.portal, veliVar = !!k.veli;
+    var erisim = P.kullanicilar.length ? P.kullanicilar.map(function (u) {
+      var durum = u.aktif !== 'E' ? 'erişim kapalı' : u.son_giris ? 'son giriş ' + tarih(u.son_giris, true) : 'davet edildi ' + tarih(u.davet_tarihi) + ', henüz giriş yok';
+      return '<div class="satir"><div class="ana"><b>' + h(u.rol) + '</b><span class="kucuk">' + h(u.eposta) + ', ' + h(durum) + '</span></div>' + (u.aktif === 'E' ? '<button class="kucuk-d ikincil" data-pk="' + h(u.kullanici_id) + '">Erişimi kapat</button>' : '') + '</div>';
+    }).join('') : '<p class="bos">Henüz danışan alanı erişimi yok.</p>';
+    var aktifRol = function (r) { return P.kullanicilar.some(function (u) { return u.rol === r && u.aktif === 'E'; }); };
+    var davet = '<div class="dugmeler">' +
+      (aktifRol('Danışan') ? '' : (d.eposta ? '<button class="ikincil" data-davet="Danışan">' + (d.alti18 === 'E' ? 'Sporcuyu davet et' : 'Davet et') + '</button>' : '<span class="kucuk">Davet için danışanın e-postası gerekli.</span>')) +
+      (veliVar && !aktifRol('Veli') ? (k.veli.eposta ? '<button class="ikincil" data-davet="Veli">Veliyi davet et</button>' : '<span class="kucuk">Veli daveti için velinin e-postası gerekli.</span>') : '') + '</div>';
+    var formSec = '<form id="fa" class="form-ata"><label>Form gönder</label><select name="form_kodu">' + P.katalog.map(function (f) { return '<option value="' + h(f.kod) + '" data-hedef="' + h(f.hedef) + '">' + h(f.kod + ' ' + f.baslik) + '</option>'; }).join('') + '</select>' +
+      '<div class="iki"><div><label>Kime</label><select name="hedef_rol"><option>Danışan</option>' + (veliVar ? '<option>Veli</option>' : '') + '</select></div><div><label>Son tarih</label><input type="date" name="son_tarih"></div></div>' +
+      '<div id="fa-asama" hidden><label>Aşama</label><select name="asama"><option>Ön</option><option>Ara</option><option>Son</option></select></div>' +
+      '<label class="satir-onay"><input type="checkbox" name="bildir" checked> E-postayla haber ver</label><div class="dugmeler"><button type="submit">Formu gönder</button></div></form>';
+    var gorevler = P.gorevler.length ? P.gorevler.slice().reverse().map(function (g) {
+      var alt = [g.hedef_rol, g.durum === 'Tamamlandı' ? 'gönderildi ' + tarih(g.gonderim, true) : (g.son_tarih ? 'son tarih ' + tarih(g.son_tarih) : 'bekliyor'), g.paylasim === 'E' ? 'veliyle paylaşıldı' : ''].filter(Boolean).join(', ');
+      return '<div class="gorev"><div class="satir"><div class="ana"><b>' + h(g.baslik) + '</b><span class="kucuk">' + h(alt) + '</span></div>' +
+        (g.durum === 'Tamamlandı' ? (g.okundu !== 'E' ? '<span class="etiket altin">yeni</span>' : '') + '<button class="kucuk-d" data-yanit="' + h(g.gorev_id) + '">Yanıtı aç</button>' : '<span class="etiket">Bekliyor</span><button class="kucuk-d ikincil" data-giptal="' + h(g.gorev_id) + '">İptal</button>') +
+        '</div><div class="yanit-alan" id="ya-' + h(g.gorev_id) + '"></div></div>';
+    }).join('') : '<p class="bos">Gönderilmiş form yok.</p>';
+    var son = {}; P.onaylar.forEach(function (o) { son[o.belge + '|' + o.madde] = o; });
+    var onaylar = Object.keys(son).length ? Object.keys(son).map(function (key) { var o = son[key];
+      return '<div class="satir"><div class="ana"><b>' + h(BELGE_AD[o.belge] || o.belge) + '</b><span class="kucuk">' + h(MADDE_AD[o.madde] || o.madde) + ', ' + h(tarih(o.onay_tarih_saat, true)) + ', sürüm ' + h(o.belge_surumu) + '</span></div><span class="etiket ' + (o.karar === 'Onaylıyorum' ? 'yesil' : 'kirmizi') + '">' + (o.karar === 'Onaylıyorum' ? 'Onay' : 'Ret') + '</span></div>'; }).join('') : '<p class="bos">Henüz onay yok.' + (d.alti18 === 'E' ? ' 18 yaş altında onayları veli verir.' : '') + '</p>';
+    return '<div class="kart portal-kart"><h2>Danışan alanı</h2><h3>Erişim</h3>' + erisim + davet + '<h3>Formlar</h3>' + gorevler + formSec + '<h3>Onaylar</h3>' + onaylar + '</div>';
+  }
+  function portalKartiBagla(k, d, id) {
+    hepsi('[data-davet]').forEach(function (b) { b.onclick = async function () {
+      try { var r = await Api.cagir('portalDavet', { danisan_id: id, kime: b.dataset.davet }); bildir(r.eposta + ' adresine davet ' + (r.eposta_gitti ? 'gönderildi.' : 'hazırlandı.')); EKRANLAR.danisan(id); } catch (e) { hata(e); } }; });
+    hepsi('[data-pk]').forEach(function (b) { b.onclick = async function () {
+      if (!confirm('Bu kişinin danışan alanına erişimi kapatılsın mı?')) return;
+      try { await Api.cagir('portalErisimKapat', { kullanici_id: b.dataset.pk, danisan_id: id }); bildir('Erişim kapatıldı.'); EKRANLAR.danisan(id); } catch (e) { hata(e); } }; });
+    var fa = el('#fa');
+    if (fa) {
+      var hedefAyarla = function () { var o = fa.form_kodu.selectedOptions[0]; if (o) Array.prototype.forEach.call(fa.hedef_rol.options, function (x) { if (x.text === o.dataset.hedef) fa.hedef_rol.value = x.text; }); el('#fa-asama').hidden = fa.form_kodu.value !== 'YC'; };
+      fa.form_kodu.onchange = hedefAyarla; hedefAyarla();
+      fa.onsubmit = async function (ev) { ev.preventDefault();
+        var v = formVeri(fa); v.danisan_id = id; v.bildir = fa.bildir.checked; if (v.form_kodu !== 'YC') delete v.asama;
+        try { var r = await Api.cagir('formAta', v); bildir(r.eposta_gitti ? 'Form gönderildi ve e-postayla haber verildi.' : r.portal_kullanicisi_var ? 'Form gönderildi.' : 'Form hazır; kişi davet edilince görecek.'); EKRANLAR.danisan(id); } catch (e) { hata(e); } };
+    }
+    hepsi('[data-giptal]').forEach(function (b) { b.onclick = async function () { try { await Api.cagir('formGorevIptal', { gorev_id: b.dataset.giptal }); bildir('Form iptal edildi.'); EKRANLAR.danisan(id); } catch (e) { hata(e); } }; });
+    hepsi('[data-yanit]').forEach(function (b) { b.onclick = async function () {
+      var alan = el('#ya-' + b.dataset.yanit);
+      if (alan.innerHTML) { alan.innerHTML = ''; return; }
+      try { var r = await Api.cagir('formYanitKoc', { gorev_id: b.dataset.yanit }); alan.innerHTML = yanitGorunum(r.sorular, r.yanitlar); var et = b.parentNode.querySelector('.etiket.altin'); if (et) et.remove(); } catch (e) { hata(e); } }; });
+  }
+  function yanitGorunum(sorular, y) {
+    var html = '', bolum = '', bos = true;
+    sorular.forEach(function (q) {
+      if (q.tip === 'bolum') { bolum = '<h4>' + h(q.soru_metni) + '</h4>'; return; }
+      var v = y[q.soru_kodu]; if (v === undefined || v === '') return;
+      bos = false; html += bolum; bolum = '';
+      html += '<div class="yanit"><span class="kucuk">' + h(q.soru_metni) + '</span><p>' + h(q.tip === 'onay' ? (v === 'E' ? 'Onaylandı' : 'Onaylanmadı') : q.tip === 'tarih' ? tarih(v) : v) + '</p></div>';
+    });
+    return bos ? '<p class="bos">Yanıt boş.</p>' : html;
+  }
   function programSatiri(p) {
     var kalan = sayi(p.seans_hakki) - sayi(p.kullanilan);
     var secenek = { 'Aktif': ['Dondurulmuş', 'Tamamlandı', 'İptal'], 'Dondurulmuş': ['Aktif'], 'Teklif': ['Aktif', 'İptal'], 'Süresi doldu': ['Tamamlandı'] }[p.durum] || [];
@@ -416,19 +490,22 @@
     s += '<div class="kart"><h2>Eylem planı</h2>' + (k.eylemler.length ? k.eylemler.slice().reverse().map(eylemSatiri).join('') : '<div class="bos">Eylem yok.</div>') + '</div>';
     s += '<div class="kart"><h2>Ödemeler</h2>' + (k.odemeler.length ? k.odemeler.map(odemeSatiri).join('') : '<div class="bos">Ödeme planı yok.</div>') + '</div>';
     if (k.olcumler.length) s += '<div class="kart"><h2>Ölçümler</h2><table class="liste"><tr><th>Tarih</th><th>Araç</th><th>Aşama</th><th>Alan</th><th>Puan</th></tr>' + k.olcumler.map(function (o) {
-    if (k.belgeler && k.belgeler.length) s += '<div class="kart"><h2>Belgeler</h2>' + k.belgeler.slice().sort(function (a, b) { return a.tarih < b.tarih ? 1 : -1; }).map(function (b) {
-      var alt = [b.tur, b.tarih ? tarih(b.tarih) : ''].filter(Boolean).join(', ');
-      return b.drive_dosya_id ? '<a class="satir bag" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(b.drive_dosya_id) + '/view"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + '</span></div><span class="kucuk">Drive\'da aç</span></a>'
-        : '<div class="satir"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + ', ' + h(b.dosya_adi) + '</span></div></div>';
-    }).join('') + '</div>';
       return '<tr><td>' + h(tarih(o.tarih)) + '</td><td>' + h(o.arac) + '</td><td>' + h(o.asama) + '</td><td>' + h(o.alan) + '</td><td>' + h(o.puan) + '</td></tr>';
     }).join('') + '</table></div>';
+    if (k.portal) s += portalKarti(k, d, id);
+    if (k.belgeler && k.belgeler.length) s += '<div class="kart"><h2>Belgeler</h2>' + k.belgeler.slice().sort(function (a, b) { return a.tarih < b.tarih ? 1 : -1; }).map(function (b) {
+      var alt = [b.tur, b.tarih ? tarih(b.tarih) : ''].filter(Boolean).join(', ');
+      return b.drive_dosya_id ? '<a class="satir bag" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(b.drive_dosya_id) + '/view"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + '</span></div><span class="kucuk">Drive\'da aç</span></a><label class="portalda kucuk"><input type="checkbox" data-pb="' + h(b.belge_id) + '"' + (b.portalda === 'E' ? ' checked' : '') + '> Portalda göster</label>'
+        : '<div class="satir"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h(alt) + ', ' + h(b.dosya_adi) + '</span></div></div>';
+    }).join('') + '</div>';
     E.innerHTML = s;
     programDugmeleri();
     eylemDugmeleri(); odemeDugmeleri();
     var ws = el('#wa-serbest'), wf = el('#wa-form');
     if (ws) ws.onclick = function () { wf.hidden = !wf.hidden; if (!wf.hidden) { var ta = wf.querySelector('textarea'); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } };
     if (wf) { wf.onsubmit = function (ev) { ev.preventDefault(); var m = wf.metin.value.trim(); if (m) mesaj({ danisan_id: id, metin: m }); wf.hidden = true; }; el('#wa-iptal').onclick = function () { wf.hidden = true; }; }
+    if (k.portal) portalKartiBagla(k, d, id);
+    hepsi('[data-pb]').forEach(function (c) { c.onchange = async function () { try { await Api.cagir('belgePortal', { belge_id: c.dataset.pb, portalda: c.checked }); bildir(c.checked ? 'Belge danışan alanında görünür.' : 'Belge danışan alanından kaldırıldı.'); } catch (e) { c.checked = !c.checked; hata(e); } }; });
     var ecs = el('#ec-seans'); if (ecs) ecs.onclick = function () { var dt = el('#ys-det'); if (dt) { dt.open = true; dt.scrollIntoView({ behavior: 'smooth', block: 'start' }); } };
     var sg = el('#saglik'); if (sg) sg.onclick = async function () {
       try {
@@ -793,13 +870,18 @@
       '<p class="kucuk">NOTISELF Koç Kokpiti · ön yüz ' + SURUM_ON + ' · Fark Et. Yönet. Dönüştür.</p>';
     el('#url-k').onclick = function () { localStorage.setItem('notiself_api', Api.temizUrl(el('#url').value)); bildir('Adres kaydedildi.'); };
     el('#yenile').onclick = async function () { try { await baslangicYukle(true); bildir('Güncellendi.'); EKRANLAR.ayarlar(); } catch (e) { hata(e); } };
-    el('#cikis').onclick = async function () { try { await Api.cagir('cikis'); } catch (e) { /* yine de çık */ } Api.cikis(); location.hash = '#/giris'; };
+    el('#cikis').onclick = async function () { try { await Api.cagir('cikis'); } catch (e) { /* yine de çık */ } Api.cikis(); localStorage.removeItem('notiself_rol'); location.hash = '#/giris'; };
   };
+
+  // ---------------- portal.js ile paylaşılanlar ----------------
+  window.NS = { E: E, EKRANLAR: EKRANLAR, h: h, el: el, hepsi: hepsi, bildir: bildir, hata: hata, yukleniyor: yukleniyor, tarih: tarih, para: para, sayi: sayi,
+    durumEtiketi: durumEtiketi, formVeri: formVeri, tazele: tazele, patika: patika, GUN_TAM: GUN_TAM, AY_TAM: AY_TAM, tarihNesne: tarihNesne, saat: saat, gunFark: gunFark,
+    bugun: bugun, yanitGorunum: yanitGorunum, rol: rol };
 
   // ---------------- başlat ----------------
   if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js');
   baglanti();
   Api.uyandir();
   document.addEventListener('visibilitychange', function () { if (!document.hidden) Api.uyandir(); });
-  yonlendir();
+  setTimeout(yonlendir, 0); // portal.js ekranlarını kaydetsin diye bir tur beklenir
 })();
