@@ -11,7 +11,7 @@
   <link rel="apple-touch-icon" href="icons/icon-192.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@300;400;600;700&family=Roboto:wght@400;500&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -21,14 +21,16 @@
     <a href="#/bugun" class="logo"><span class="noti">NOTI</span><span class="self">SELF</span></a>
     <span class="slogan">Fark Et. Yönet. Dönüştür.</span>
     <span id="baglanti" class="baglanti" title="Bağlantı durumu"></span>
+    <a href="#/ayarlar" class="ust-ayar" aria-label="Ayarlar"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></a>
   </header>
   <main id="ekran" aria-live="polite"></main>
-  <a id="fab" class="fab" href="#/danisan-form" hidden aria-label="Yeni danışan"><span aria-hidden="true">＋</span><b>Yeni danışan</b></a>
   <nav class="alt" id="menu" hidden>
     <a href="#/bugun" data-r="bugun"><span class="ik"><svg viewBox="0 0 24 24"><path d="M4 19c3-7 6-11 8-11s5 4 8 11"/><circle cx="12" cy="5" r="1.6"/></svg></span>Bugün</a>
     <a href="#/danisanlar" data-r="danisanlar"><span class="ik"><svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3.5 19c.8-3.4 3-5.2 5.5-5.2s4.7 1.8 5.5 5.2"/><path d="M15.5 5.3a3 3 0 0 1 0 5.6M17.5 14.2c1.6.7 2.6 2.3 3 4.8"/></svg></span>Danışanlar</a>
+    <a href="#/danisan-form" class="orta" data-r="danisan-form" aria-label="Yeni danışan"><span class="arti"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></span><span class="yazi">Yeni danışan</span></a>
     <a href="#/odemeler" data-r="odemeler"><span class="ik"><svg viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 14.5h4"/></svg></span>Ödemeler</a>
     <a href="#/teknikler" data-r="teknikler"><span class="ik"><svg viewBox="0 0 24 24"><path d="M5 4.5h10a3 3 0 0 1 3 3V20H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg></span>Teknikler</a>
+    <a href="#/raporlar" data-r="raporlar"><span class="ik"><svg viewBox="0 0 24 24"><path d="M4 20h16M7 16v-5M12 16V7M17 16v-8"/></svg></span>Raporlar</a>
     <a href="#/ayarlar" data-r="ayarlar"><span class="ik"><svg viewBox="0 0 24 24"><path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/></svg></span>Ayarlar</a>
   </nav>
   <div id="bildirim" class="bildirim" role="status"></div>
