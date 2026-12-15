@@ -11,6 +11,7 @@
     belgeler: '<svg viewBox="0 0 24 24"><path d="M7 3.5h7l4 4V20a.5.5 0 0 1-.5.5h-10A.5.5 0 0 1 7 20z"/><path d="M14 3.5V8h4"/></svg>'
   };
   function menu(rol) {
+    if (rol === 'Kurum' || rol === 'Antrenör') return '<a href="#/p" data-r="p"><span class="ik">' + IK.p + '</span>Ana sayfa</a>';
     var l = [['p', 'Ana sayfa', IK.p], ['p-formlar', 'Formlar', IK.formlar]];
     if (rol === 'Danışan') l.push(['p-eylemler', 'Eylemlerim', IK.eylemler]);
     l.push(['p-odemeler', 'Ödemeler', IK.odemeler], ['p-belgeler', 'Belgeler', IK.belgeler]);
@@ -26,7 +27,6 @@
     P = r; return r;
   }
   function veliMi() { return P && P.kullanici.rol === 'Veli'; }
-  function kimin(ad) { return veliMi() ? ad : ''; }
   function kisiSecici() {
     if (!P || P.kisiler.length < 2) return '';
     return '<div class="cipler kisi-sec">' + P.kisiler.map(function (k) { return '<button class="cip' + (k.danisan_id === P.secili ? ' secili' : '') + '" data-kisi="' + h(k.danisan_id) + '">' + h(k.hitap || k.ad_soyad.split(' ')[0]) + '</button>'; }).join('') + '</div>';
@@ -40,8 +40,58 @@
   function bekleyenFormlar() { return P.ozet.gorevler.filter(function (g) { return g.durum === 'Bekliyor'; }); }
   function bekleyenOnaylar() { return P.ozet.onaylar.filter(function (o) { return !o.tamam; }); }
 
+  // ---------- Kurum ve antrenör ----------
+  async function kurumEkrani() {
+    N.yukleniyor();
+    var r;
+    try { r = await Api.hizli('kurumBaslangic', { kurum_id: localStorage.getItem('ns_k_secili') || '' }, N.tazele()); }
+    catch (e) { E.innerHTML = '<div class="kart"><p>' + h(e.message) + '</p><div class="dugmeler"><button class="ikincil" id="cik">Çıkış yap</button></div></div>'; el('#cik').onclick = cikis; return; }
+    var ad = r.kullanici.ad || '';
+    var s = '<section class="gun-bas"><h1 class="gun"><span class="gun-adi">Merhaba</span> ' + h(ad) + '</h1><p class="gun-ozet">' + h(r.kurum.ad) + (N.rol() === 'Antrenör' ? ' · antrenör alanı' : ' · kurum alanı') + '</p></section>';
+    if (r.kurumlar.length > 1) s += '<div class="cipler kisi-sec">' + r.kurumlar.map(function (k) { return '<button class="cip' + (k.kurum_id === r.kurum.kurum_id ? ' secili' : '') + '" data-kurum="' + h(k.kurum_id) + '">' + h(k.ad) + '</button>'; }).join('') + '</div>';
+    if (N.rol() === 'Antrenör') {
+      s += '<section class="kart"><h2>Doldurulacak gözlem kartları</h2>' + (r.gorevler.length ? r.gorevler.map(function (g) {
+        return '<a class="satir bag" href="#/p-form/' + h(g.gorev_id) + '"><div class="ana"><b>' + h(g.sporcu) + '</b><span class="kucuk">Antrenör Gözlem Kartı' + (g.son_tarih ? ', son tarih ' + h(N.tarih(g.son_tarih)) : '') + '</span></div><span class="dugme kucuk-d">Doldur</span></a>';
+      }).join('') : '<p class="bos">Şu an bekleyen gözlem kartı yok. Koç yeni bir kart gönderdiğinde e-posta gelir.</p>') +
+        '<p class="kucuk">Her kart için oyuncu başına yaklaşık 45 saniye yeterli. Gözlemleriniz yalnızca koça ulaşır.</p></section>';
+    } else {
+      r.programlar.forEach(function (p) {
+        var satir = function (x) { return '<div class="satir"><div class="ana"><b>' + h(N.tarih(x.tarih_saat, true)) + '</b><span class="kucuk">' + h([x.tur, x.yontem, x.sure_dk ? x.sure_dk + ' dk' : ''].filter(Boolean).join(', ')) + '</span></div>' + N.durumEtiketi(x.durum) + '</div>'; };
+        s += '<section class="kart"><h2>' + h(p.ad) + '</h2><p class="kucuk">' + h(p.urun_kodu) + ' · ' + h(p.durum) + (p.baslangic ? ' · başlangıç ' + h(N.tarih(p.baslangic)) : '') + (p.gecerlilik_bitis ? ' · bitiş ' + h(N.tarih(p.gecerlilik_bitis)) : '') + '</p>' +
+          '<div class="ilerleme"><div class="ilerleme-bas"><b>Oturumlar</b><span class="kucuk">' + h(p.kullanilan || 0) + ' / ' + h(p.seans_hakki) + '</span></div>' + N.patika(p.kullanilan, p.seans_hakki) + '</div>' +
+          (p.katilimci ? '<p class="kucuk">' + p.katilimci + ' katılımcı' + (p.katilim_orani !== null && p.katilim_orani !== undefined ? ' · katılım %' + p.katilim_orani : '') + '</p>' : '') +
+          '<h3>Sıradaki oturumlar</h3>' + (p.gelecek.length ? p.gelecek.map(satir).join('') : '<p class="bos">Planlı oturum yok.</p>') +
+          (p.gecmis.length ? '<details><summary>Yapılan oturumlar (' + p.gecmis.length + ')</summary>' + p.gecmis.slice().reverse().map(satir).join('') + '</details>' : '');
+        (p.araclar || []).forEach(function (a) {
+          var gor = a.alanlar.filter(function (x) { return !x.gizli; });
+          if (!gor.length) return;
+          s += '<h3>' + h(a.arac) + ': ön ve son (ortalama)</h3>' + N.grupluGrafik(gor.map(function (x) { return { alan: x.alan, 'Ön': x.on, 'Son': x.son }; }), ['Ön', 'Son']);
+        });
+        if (p.hedefler && p.hedefler.length) s += '<h3>Program hedefleri</h3>' + p.hedefler.map(function (x) {
+          return '<div class="satir"><div class="ana"><b>' + h(x.ad) + '</b><span class="kucuk">' + (x.paylasildi ? h(x.hedefler || 'Hedef henüz yazılmadı.') : 'Yönetici hedeflerini paylaşmayı seçmedi.') + '</span></div></div>';
+        }).join('');
+        s += '</section>';
+      });
+      if (!r.programlar.length) s += '<section class="kart"><p class="bos">Aktif program yok.</p></section>';
+      s += '<section class="kart"><h2>Ödeme planı</h2>' + (r.odemeler.length ? r.odemeler.map(function (o) {
+        return '<div class="satir"><div class="ana"><b>' + (/^\d+$/.test(String(o.taksit_no)) ? h(o.taksit_no) + '. taksit' : h(o.taksit_no)) + ' · ' + h(N.tarih(o.vade)) + '</b><span class="kucuk">' + h(N.para(o.tutar_kdv_haric)) + ' + KDV ' + h(N.para(o.kdv)) + (N.sayi(o.stopaj) ? ' − stopaj ' + h(N.para(o.stopaj)) : '') + (o.esmm_no ? ' · e-SMM ' + h(o.esmm_no) : '') + '</span></div><span class="para">' + h(N.para(o.tahsil_edilecek)) + '</span>' + N.durumEtiketi(o.durum) + '</div>';
+      }).join('') : '<p class="bos">Ödeme kaydı yok.</p>') + '</section>';
+      s += '<section class="kart"><h2>Belgeler</h2>' + (r.belgeler.length ? r.belgeler.map(function (b) {
+        return '<button type="button" class="satir bag satir-dugme" data-bi="' + h(b.belge_id) + '"><div class="ana"><b>' + h(b.ad) + '</b><span class="kucuk">' + h([b.tur, b.tarih ? N.tarih(b.tarih) : ''].filter(Boolean).join(', ')) + '</span></div><span class="kucuk">İndir</span></button>';
+      }).join('') : '<p class="bos">Henüz paylaşılan belge yok.</p>') + '</section>' +
+        '<p class="kucuk gizlilik-not">Bireysel seans içerikleri ICF Etik Kuralları gereği kurumla paylaşılmaz. Ölçüm sonuçları yalnızca toplu olarak ve en az 3 kişi ölçüldüyse gösterilir.</p>';
+    }
+    s += '<div class="dugmeler"><button class="ikincil" id="cik">Çıkış yap</button></div>';
+    E.innerHTML = s;
+    el('#cik').onclick = cikis;
+    hepsi('[data-kurum]').forEach(function (b) { b.onclick = function () { localStorage.setItem('ns_k_secili', b.dataset.kurum); kurumEkrani(); }; });
+    hepsi('[data-bi]').forEach(function (b) { b.onclick = function () { N.belgeAc(b.dataset.bi); }; });
+    if (N.grafikIpucuBagla) N.grafikIpucuBagla();
+  }
+
   // ---------- Ana sayfa ----------
   N.EKRANLAR.p = async function () {
+    if (N.rol() === 'Kurum' || N.rol() === 'Antrenör') return kurumEkrani();
     N.yukleniyor();
     var r; try { r = await yukle(N.tazele()); } catch (e) { E.innerHTML = '<div class="kart"><p>' + h(e.message) + '</p><div class="dugmeler"><button class="ikincil" id="cik">Çıkış yap</button></div></div>'; el('#cik').onclick = cikis; return; }
     var o = r.ozet, d = o.danisan, ad = r.kullanici.ad || (veliMi() ? '' : (d.hitap || d.ad_soyad.split(' ')[0]));
@@ -97,10 +147,15 @@
     if (q.tip === 'uzun') return '<div class="soru">' + etiket + '<textarea id="' + id + '" name="' + h(ad) + '" rows="3"' + (zor ? ' required' : '') + '>' + h(v) + '</textarea></div>';
     if (q.tip === 'tarih') return '<div class="soru">' + etiket + '<input type="date" id="' + id + '" name="' + h(ad) + '" value="' + h(String(v || '').slice(0, 10)) + '"></div>';
     if (q.tip === 'onay') return '<div class="soru onay-soru"><label class="satir-onay"><input type="checkbox" name="' + h(ad) + '" value="E"' + (v === 'E' ? ' checked' : '') + (zor ? ' required' : '') + '> ' + h(q.soru_metni) + '</label></div>';
+    if (q.tip === 'coklu') {
+      var mk = String(q.secenekler).match(/^(\d+)#/), secs = String(q.secenekler).replace(/^\d+#/, '').split('|'), sv = String(v || '').split(' | ');
+      return '<fieldset class="soru" data-maks="' + (mk ? mk[1] : '') + '"><legend>' + h(q.soru_metni) + (zor ? ' <span class="zorunlu">*</span>' : '') + '</legend>' + secs.map(function (x) {
+        return '<label class="secenek"><input type="checkbox" name="' + h(ad) + '" value="' + h(x) + '"' + (sv.indexOf(x) !== -1 ? ' checked' : '') + '> ' + h(x) + '</label>'; }).join('') + '</fieldset>';
+    }
     if (q.tip === 'olcek') {
-      var a = aralik(q.secenekler), dug = '';
+      var a = aralik(q.secenekler), dug = '', uc = String(q.secenekler || '').split('|');
       for (var i = a[0]; i <= a[1]; i++) dug += '<label class="olcek-d"><input type="radio" name="' + h(ad) + '" value="' + i + '"' + (String(v) === String(i) ? ' checked' : '') + (zor && i === a[0] ? ' required' : '') + '><span>' + i + '</span></label>';
-      return '<fieldset class="soru"><legend>' + h(q.soru_metni) + (zor ? ' <span class="zorunlu">*</span>' : '') + '</legend><div class="olcek">' + dug + '</div>' + (a[1] === 5 ? '<p class="kucuk olcek-uc"><span>Hiç katılmıyorum</span><span>Tamamen katılıyorum</span></p>' : '') + '</fieldset>';
+      return '<fieldset class="soru"><legend>' + h(q.soru_metni) + (zor ? ' <span class="zorunlu">*</span>' : '') + '</legend><div class="olcek">' + dug + '</div>' + (uc.length === 3 ? '<p class="kucuk olcek-uc"><span>' + h(uc[1]) + '</span><span>' + h(uc[2]) + '</span></p>' : a[1] === 5 ? '<p class="kucuk olcek-uc"><span>Hiç katılmıyorum</span><span>Tamamen katılıyorum</span></p>' : '') + '</fieldset>';
     }
     if (q.tip === 'tek') return '<fieldset class="soru"><legend>' + h(q.soru_metni) + (zor ? ' <span class="zorunlu">*</span>' : '') + '</legend>' + String(q.secenekler).split('|').map(function (x, i) {
       return '<label class="secenek"><input type="radio" name="' + h(ad) + '" value="' + h(x) + '"' + (v === x ? ' checked' : '') + (zor && i === 0 ? ' required' : '') + '> ' + h(x) + '</label>'; }).join('') + '</fieldset>';
@@ -117,23 +172,25 @@
     var anahtar = 'ns_taslak_f_' + gorevId, taslak = {};
     try { taslak = JSON.parse(localStorage.getItem(anahtar) || '{}'); } catch (e) { taslak = {}; }
     var deger = function (q) { return taslak[q.soru_kodu] !== undefined ? taslak[q.soru_kodu] : (r.on_doldur[q.soru_kodu] || ''); };
-    var s = '<h1>' + h(r.baslik) + '</h1><p class="form-aciklama">' + h(r.aciklama) + '</p>';
+    var s = '<h1>' + h(r.baslik) + '</h1>' + (r.kim ? '<p class="form-kim">Sporcu / danışan: <b>' + h(r.kim) + '</b></p>' : '') + '<p class="form-aciklama">' + h(r.aciklama) + '</p>';
     if (r.saglik_gizli) s += '<p class="not-kutu">Sağlık soruları, özel nitelikli veriler için açık rıza verdiğinde bu formda görünür. <a href="#/p-belgeler">Onaylara git</a></p>';
     s += '<form id="pf" class="kart form-doldur" novalidate>' + r.sorular.map(function (q) { return alan(q, deger(q)); }).join('') +
       (r.paylasim_sorulur ? '<div class="soru paylas"><label class="satir-onay"><input type="checkbox" name="_paylas" value="E"> Bu yanıtları velimle paylaşmak istiyorum</label><p class="kucuk">İşaretlemezsen yanıtlarını yalnızca koçun görür.</p></div>' : '') +
       '<p class="kucuk">Yazdıkların bu cihazda taslak olarak saklanır; gönderdiğinde koçuna iletilir.</p><div class="dugmeler"><button type="submit">Formu gönder</button></div></form>';
     E.innerHTML = s;
     var f = el('#pf');
-    var oku = function () { var o = {}; Array.prototype.forEach.call(f.elements, function (x) { if (!x.name || x.name.indexOf('q_') !== 0) return; var k = x.name.slice(2); if ((x.type === 'radio' || x.type === 'checkbox')) { if (x.checked) o[k] = x.value; else if (o[k] === undefined && x.type === 'checkbox') o[k] = ''; } else o[k] = x.value; }); return o; };
+    var oku = function () { var o = {}; Array.prototype.forEach.call(f.elements, function (x) { if (!x.name || x.name.indexOf('q_') !== 0) return; var k = x.name.slice(2); if (x.type === 'checkbox' && x.closest('[data-maks]')) { if (o[k] === undefined) o[k] = ''; if (x.checked) o[k] = o[k] ? o[k] + ' | ' + x.value : x.value; } else if ((x.type === 'radio' || x.type === 'checkbox')) { if (x.checked) o[k] = x.value; else if (o[k] === undefined && x.type === 'checkbox') o[k] = ''; } else o[k] = x.value; }); return o; };
     var zaman; f.addEventListener('input', function () { clearTimeout(zaman); zaman = setTimeout(function () { try { localStorage.setItem(anahtar, JSON.stringify(oku())); } catch (e) { /* yer yok */ } }, 400); });
-    f.addEventListener('change', function () { try { localStorage.setItem(anahtar, JSON.stringify(oku())); } catch (e) { /* yer yok */ } });
+    f.addEventListener('change', function (ev) {
+      var fs = ev.target.closest && ev.target.closest('[data-maks]');
+      if (fs && fs.dataset.maks && ev.target.checked && fs.querySelectorAll('input:checked').length > Number(fs.dataset.maks)) { ev.target.checked = false; bildir('En fazla ' + fs.dataset.maks + ' madde seçebilirsin.'); } try { localStorage.setItem(anahtar, JSON.stringify(oku())); } catch (e) { /* yer yok */ } });
     f.onsubmit = async function (ev) {
       ev.preventDefault();
       var y = oku(), eksik = r.sorular.filter(function (q) { return q.zorunlu === 'E' && q.tip !== 'bolum' && (!y[q.soru_kodu] || (q.tip === 'onay' && y[q.soru_kodu] !== 'E')); });
       if (eksik.length) { bildir('Lütfen işaretli zorunlu alanları doldur.'); var ilk = f.querySelector('[name="q_' + CSS.escape(eksik[0].soru_kodu) + '"]'); if (ilk) { ilk.focus(); ilk.scrollIntoView({ block: 'center' }); } return; }
       try {
         var sonuc = await Api.cagir('formGonder', { gorev_id: gorevId, yanitlar: y, paylas: !!(f._paylas && f._paylas.checked) });
-        localStorage.removeItem(anahtar); bildir(sonuc.mesaj || 'Form gönderildi.'); location.hash = '#/p';
+        localStorage.removeItem(anahtar); bildir(sonuc.mesaj || 'Form gönderildi.'); location.hash = N.rol && N.rol() === 'Koç' && sonuc.danisan_id ? '#/danisan/' + sonuc.danisan_id : '#/p';
       } catch (e) { hata(e); }
     };
   };
@@ -182,7 +239,7 @@
     var s = '<h1>Ödemeler</h1>' + kisiSecici() + (o.odemeler.length ? '<section class="kart"><dl class="ozet-liste"><div><dt>Toplam</dt><dd class="para">' + N.para(toplam) + '</dd></div><div><dt>Ödenen</dt><dd class="para">' + N.para(odenen) + '</dd></div><div><dt>Kalan</dt><dd class="para">' + N.para(toplam - odenen) + '</dd></div></dl></section>' +
       '<section class="kart"><h2>Ödeme planı</h2>' + o.odemeler.map(function (x) {
         var gec = x.durum !== 'Ödendi' && x.vade < bugunS;
-        return '<div class="odeme-satir"><div class="od-ust"><b>' + h(x.program) + ', ' + h(x.taksit_no) + '. taksit</b><span class="para">' + N.para(x.tahsil_edilecek) + '</span></div><div class="od-alt"><span class="kucuk">' + (x.durum === 'Ödendi' ? 'Ödendi ' + h(N.tarih(x.tahsil_tarihi || x.vade)) : 'Vade ' + h(N.tarih(x.vade))) + '</span>' +
+        return '<div class="odeme-satir"><div class="od-ust"><b>' + h(x.program) + ', ' + (/^\d+$/.test(String(x.taksit_no)) ? h(x.taksit_no) + '. taksit' : h(x.taksit_no)) + '</b><span class="para">' + N.para(Math.abs(N.sayi(x.tahsil_edilecek))) + '</span></div><div class="od-alt"><span class="kucuk">' + (x.durum === 'Ödendi' ? 'Ödendi ' + h(N.tarih(x.tahsil_tarihi || x.vade)) : 'Vade ' + h(N.tarih(x.vade))) + '</span>' +
           '<span class="etiket ' + (x.durum === 'Ödendi' ? 'yesil' : gec ? 'kirmizi' : '') + '">' + h(x.durum === 'Ödendi' ? 'Ödendi' : gec ? 'Gecikti' : 'Bekliyor') + '</span></div></div>';
       }).join('') + '</section><p class="kucuk">Ödeme bilgisi ya da fatura için koçunla iletişime geçebilirsin.</p>' : '<section class="kart"><p class="bos">Kayıtlı ödeme planı yok.</p></section>');
     E.innerHTML = s; kisiSeciciBagla(N.EKRANLAR['p-odemeler']);
@@ -198,9 +255,10 @@
     }).join('') + '</section>';
     else if (o.danisan.alti18 === 'E' && !veliMi()) s += '<section class="kart"><p class="bos">Onayları velin veriyor.</p></section>';
     s += '<section class="kart"><h2>Kaynaklar</h2>' + (o.kaynaklar.length ? o.kaynaklar.map(function (k) {
-      return k.drive_dosya_id ? '<a class="satir bag" target="_blank" rel="noopener" href="https://drive.google.com/file/d/' + encodeURIComponent(k.drive_dosya_id) + '/view"><div class="ana"><b>' + h(k.ad) + '</b><span class="kucuk">' + h([k.tur, k.tarih ? N.tarih(k.tarih) : ''].filter(Boolean).join(', ')) + '</span></div><span class="kucuk">Aç</span></a>' : '';
+      return k.drive_dosya_id ? '<button type="button" class="satir bag satir-dugme" data-bi="' + h(k.belge_id) + '"><div class="ana"><b>' + h(k.ad) + '</b><span class="kucuk">' + h([k.tur, k.tarih ? N.tarih(k.tarih) : ''].filter(Boolean).join(', ')) + '</span></div><span class="kucuk">İndir</span></button>' : '';
     }).join('') : '<p class="bos">Koçunun seninle paylaştığı belgeler burada görünür.</p>') + '</section>';
     E.innerHTML = s; kisiSeciciBagla(N.EKRANLAR['p-belgeler']);
+    hepsi('[data-bi]').forEach(function (b) { b.onclick = function () { N.belgeAc(b.dataset.bi); }; });
   };
 
   N.EKRANLAR['p-onay'] = async function (kod) {

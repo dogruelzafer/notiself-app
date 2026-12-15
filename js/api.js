@@ -6,7 +6,7 @@
   function apiUrl() { return temizUrl(localStorage.getItem('notiself_api') || window.NOTISELF_API || ''); }
   function token() { return localStorage.getItem(ANAHTAR) || ''; }
 
-  var OKUMA = { oku: 1, bugun: 1, danisanKarti: 1, fiyatOnizle: 1, teknikVerisi: 1, saglikOku: 1, baslangic: 1, kodIste: 1, kodDogrula: 1, mesajHazirla: 1 };
+  var OKUMA = { portalBaslangic: 1, formGetir: 1, belgeMetni: 1, yanitGor: 1, kurumBaslangic: 1, kurumAlani: 1, belgeIndir: 1, gelirPanosu: 1, kurumRaporu: 1, yzDurum: 1, yzSonCikti: 1, feshOnizle: 1, surec: 1, oku: 1, bugun: 1, danisanKarti: 1, fiyatOnizle: 1, teknikVerisi: 1, saglikOku: 1, baslangic: 1, kodIste: 1, kodDogrula: 1, mesajHazirla: 1 };
   var bellek = {}, sonAlim = {}, sure = {}, tazeBekle = false;
   // Son dokunulan düğme: istek sürerken "bekliyor" görünür ve ikinci kez basılamaz
   var sonDugme = null, sonDugmeZaman = 0, bekleyen = 0;
